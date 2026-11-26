@@ -51,6 +51,7 @@
   var clockOffset = 0;          // 服务器时钟 - 本地时钟
   var simulatedOffline = false; // 网页模拟掉线：完全停止请求
   var lastFetchOk = true;
+  var lastStats = null;         // 最近一轮预取的实际检查条数
 
   var elSub = document.getElementById("subtitle");
   var elStandby = document.getElementById("standby");
@@ -67,6 +68,7 @@
     fetch("/api/prefetch").then(function (r) { return r.json(); }).then(function (resp) {
       lastFetchOk = true;
       clockOffset = resp.now - Date.now() / 1000;
+      lastStats = resp.stats || null;
       var toAck = ScreenLogic.applyPrefetch(player, resp);
       // 清除该条后立即向服务器确认
       toAck.forEach(function (id) {
@@ -95,6 +97,18 @@
                    Math.max(0, s.licenseExpiry - now).toFixed(1) + "s  " + s.text);
       });
       lines.push("tombstones: " + (player.tombstones.size ? Array.from(player.tombstones).join(",") : "(空)"));
+      if (lastStats) {
+        lines.push(
+          "上轮预取检查: " + lastStats.scanned + " 条" +
+          "（定位探测 " + lastStats.probes +
+          " / 窗口检查 " + lastStats.window_checked +
+          " / 撤下通知 " + lastStats.revocations_sent +
+          " / 到期检查 " + lastStats.due_checked +
+          "，在档 " + lastStats.index_size + " 条，序号 " + (lastStats.seq != null ? lastStats.seq : "-") + "）"
+        );
+      } else {
+        lines.push("上轮预取检查: (尚无)");
+      }
       elDebug.textContent = lines.join("\n");
     }
   }

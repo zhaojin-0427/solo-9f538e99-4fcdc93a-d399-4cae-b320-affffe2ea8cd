@@ -23,3 +23,17 @@ services:
     volumes:
       - ./tests:/tests:ro
     command: ["python", "-I", "/tests/smoke_test.py", "http://web:8000"]
+
+  # 并发与对数级复杂度自测（含 2 万条长节目单）：
+  # docker compose --profile test up --build --abort-on-container-exit concurrency
+  concurrency:
+    image: subtitle-director-web
+    build: ./app
+    profiles: ["test"]
+    depends_on:
+      web:
+        condition: service_healthy
+    volumes:
+      - ./tests:/tests:ro
+      - ./app/static/long_program.json:/tests/long_program.json:ro
+    command: ["python", "-I", "/tests/concurrency_test.py", "http://web:8000"]

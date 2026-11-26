@@ -43,7 +43,13 @@
   <label>结束(秒) <input id="inEnd" type="number" min="0" step="0.5" value="8"></label>
   <label>文本 <input id="inText" type="text" size="30" placeholder="字幕内容"></label>
   <button id="btnAdd">添加</button>
+  <button id="btnLoadLong">载入长节目单（20000 条）</button>
   <span id="err"></span>
+</div>
+
+<div class="bar">
+  <span id="prefetchStat" class="pill gray">投屏尚无预取</span>
+  <span id="totalStat" class="pill gray">在档 0 条</span>
 </div>
 
 <table>
@@ -52,6 +58,7 @@
   </tr></thead>
   <tbody id="rows"></tbody>
 </table>
+<div id="rowHint" style="font-size:12px;color:#888;margin-top:6px"></div>
 
 <div id="events"></div>
 
@@ -63,6 +70,8 @@
   var elBcast = document.getElementById("bcast");
   var elScreen = document.getElementById("screen");
   var elEvents = document.getElementById("events");
+  var elPrefetchStat = document.getElementById("prefetchStat");
+  var elTotalStat = document.getElementById("totalStat");
   var btnStart = document.getElementById("btnStart");
 
   function post(url, body) {
@@ -88,6 +97,26 @@
       elScreen.textContent = st.screen_online ? "投屏在线" : "投屏离线";
       elScreen.className = "pill " + (st.screen_online ? "green" : "red");
       btnStart.disabled = st.started;
+
+      var ps = st.last_prefetch_stats;
+      if (ps) {
+        elPrefetchStat.textContent =
+          "投屏上轮预取实际检查 " + ps.scanned + " 条（定位 " + ps.probes +
+          " / 窗口 " + ps.window_checked + " / 撤下 " + ps.revocations_sent +
+          " / 到期 " + ps.due_checked + "）";
+        elPrefetchStat.className = "pill green";
+      } else {
+        elPrefetchStat.textContent = "投屏尚无预取";
+        elPrefetchStat.className = "pill gray";
+      }
+      elTotalStat.textContent = "在档 " + st.total_active + " / 累计 " + st.total_subtitles + " 条";
+      var elHint = document.getElementById("rowHint");
+      if (st.subtitles.length < st.total_active) {
+        elHint.textContent = "仅显示窗口附近在档字幕与全部撤下中/最近已撤下记录（共 " +
+          st.subtitles.length + " 行；在档 " + st.total_active + " 条，?full=1 可全量查询）";
+      } else {
+        elHint.textContent = "";
+      }
 
       elRows.innerHTML = st.subtitles.map(function (s) {
         var canRevoke = s.status === "scheduled" && !s.finished;
@@ -128,6 +157,21 @@
       if (!r.ok) elErr.textContent = r.body.error || "开播失败";
       refresh();
     });
+  };
+
+  document.getElementById("btnLoadLong").onclick = function () {
+    if (!confirm("载入长节目单（20000 条）将重置当前全部状态，确定？")) return;
+    elErr.textContent = "载入中…";
+    fetch("/static/long_program.json")
+      .then(function (r) { return r.json(); })
+      .then(function (program) {
+        return post("/api/subtitles/bulk", { subtitles: program.subtitles });
+      })
+      .then(function (r) {
+        elErr.textContent = r.ok ? ("已载入 " + r.body.loaded + " 条") : (r.body.error || "载入失败");
+        refresh();
+      })
+      .catch(function () { elErr.textContent = "长节目单载入失败"; });
   };
 
   document.getElementById("btnReset").onclick = function () {
